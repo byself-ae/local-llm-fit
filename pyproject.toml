@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-llm-fit"
+version = "1.0.0"
+description = "Which open AI models can this computer run, and how fast? Mac, Windows and Linux."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.8"
+authors = [{name = "byself AI Limited", email = "hello@byself.ae"}]
+keywords = ["llm", "local-llm", "gguf", "llama.cpp", "apple-silicon", "ram", "offline-ai"]
+
+[project.urls]
+Homepage = "https://byself.ae"
+
+[project.scripts]
+llm-fit = "llm_fit:main"
+
+[tool.setuptools]
+py-modules = ["llm_fit"]
