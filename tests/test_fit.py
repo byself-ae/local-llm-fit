@@ -80,11 +80,36 @@ class FitTests(unittest.TestCase):
         self.assertTrue(fit(usual)[key])
         self.assertFalse(fit(big)[key])
 
-    def test_conversation_memory_grows_in_step_with_context(self):
-        m = llm_fit.MODELS[-1]
-        self.assertAlmostEqual(llm_fit.seat_gb(m, m.context), llm_fit.seat_gb(m))
-        self.assertAlmostEqual(llm_fit.seat_gb(m, m.context * 2),
-                               llm_fit.seat_gb(m) * 2)
+    def test_conversation_memory_comes_from_the_design(self):
+        by = {(m.name, m.quant): m for m in llm_fit.MODELS}
+        m = by[("Mistral Medium 3.5 128B", "4-bit (Q4_K_M)")]
+        # 88 layers x (keys + values) x 8 heads x 128 x 2 bytes, per token
+        self.assertEqual(m.design.kv_bytes, 360448)
+        self.assertAlmostEqual(llm_fit.seat_gb(m, 32768), 360448 * 32768 / 1e9)
+        g = by[("Gemma 4 31B", "4-bit QAT (Q4_0)")]
+        grow = llm_fit.seat_gb(g, 65536) - llm_fit.seat_gb(g, 32768)
+        self.assertAlmostEqual(grow, g.design.kv_bytes * 32768 / 1e9)
+        self.assertAlmostEqual(llm_fit.seat_gb(g, 32768) - grow, g.design.fixed_gb)
+
+    def test_no_model_gets_more_context_than_it_supports(self):
+        r = json.loads(run("--chip", "Apple M3 Ultra", "--memory", "512",
+                           "--context", "1048576", "--json"))
+        for x in r["models"]:
+            self.assertLessEqual(x["context"], x["model_max_context"])
+            self.assertLessEqual(x["max_context_limit"], x["model_max_context"])
+        by = {(x["model"], x["quant"]): x for x in r["models"]}
+        self.assertEqual(by[("gpt-oss 20B", "MXFP4")]["context"], 131072)
+        out = run("--chip", "Apple M3 Ultra", "--memory", "512")
+        self.assertIn("128k (the most the model supports)", out)
+
+    def test_close_to_what_we_measured(self):
+        # Measured on a 48 GB M5 Pro at a 32k context: Qwen 4 35B 4-bit about
+        # 25.7 GB in use, Qwen3.8 27B 5-bit about 22 to 23 GB.
+        by = {(m.name, m.quant): m for m in llm_fit.MODELS}
+        q4 = llm_fit.load_gb(by[("Qwen 4 35B-A3B", "4-bit (Q4_K_M)")])
+        q38 = llm_fit.load_gb(by[("Qwen3.8 27B", "5-bit (Q5_K_M)")])
+        self.assertTrue(25.7 <= q4 <= 25.7 * 1.12)
+        self.assertTrue(22.5 <= q38 <= 22.5 * 1.12)
 
     def test_context_argument(self):
         self.assertEqual(llm_fit._context_arg("64k"), 65536)
@@ -116,8 +141,8 @@ class FitTests(unittest.TestCase):
             self.assertEqual(x["fits_at_limit"], x["max_context_limit"] >= x["context"])
         by = {(x["model"], x["quant"]): x for x in r["models"]}
         q8 = by[("Qwen3.8 27B", "8-bit (Q8_0)")]
-        self.assertLess(q8["max_context_safe"], 131072)
-        self.assertEqual(q8["max_context_limit"], 131072)
+        self.assertLess(q8["max_context_safe"], q8["max_context_limit"])
+        self.assertLess(q8["max_context_limit"], q8["model_max_context"])
 
     def test_at_limit_rows_are_marked(self):
         out = run("--chip", "Apple M4", "--memory", "24")
@@ -126,18 +151,20 @@ class FitTests(unittest.TestCase):
         self.assertIn("20 GB at the limit", out)
 
     def test_what_if_card(self):
-        r = json.loads(run("--chip", "Intel Core i9", "--memory", "32",
-                           "--card", "24", "--json"))
-        by = {(x["model"], x["quant"]): x for x in r["models"]}
-        glm = by[("GLM-4.7 Flash", "4-bit (Q4_K_M)")]
-        self.assertTrue(glm["fits_graphics_card"])
-        self.assertLess(glm["card_max_context_safe"], glm["card_max_context_limit"])
-        big = json.loads(run("--chip", "Intel Core i9", "--memory", "32",
-                             "--card", "24", "--context", "64k", "--json"))
-        glm = {(x["model"], x["quant"]): x for x in big["models"]}[
-            ("GLM-4.7 Flash", "4-bit (Q4_K_M)")]
-        self.assertFalse(glm["fits_graphics_card"])
-        self.assertTrue(glm["fits_graphics_card_at_limit"])
+        key = ("Gemma 4 31B", "4-bit QAT (Q4_0)")
+
+        def card(*more):
+            r = json.loads(run("--chip", "Intel Core i9", "--memory", "32",
+                               "--card", "24", "--json", *more))
+            return {(x["model"], x["quant"]): x for x in r["models"]}[key]
+        # On a 24 GB card: safe at 16k, only at the limit at 32k, not at 64k.
+        small, usual, big = card("--context", "16k"), card(), card("--context", "64k")
+        self.assertTrue(small["fits_graphics_card"])
+        self.assertFalse(usual["fits_graphics_card"])
+        self.assertTrue(usual["fits_graphics_card_at_limit"])
+        self.assertFalse(big["fits_graphics_card_at_limit"])
+        self.assertLess(usual["card_max_context_safe"], 32768)
+        self.assertGreaterEqual(usual["card_max_context_limit"], 32768)
 
     def test_models_sorted_biggest_first(self):
         sizes = [m.file_gb for m in llm_fit.MODELS]

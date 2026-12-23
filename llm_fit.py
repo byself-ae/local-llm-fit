@@ -20,10 +20,78 @@ import sys
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"
 
 
 # ----------------------------------------------------------------- models
+@dataclass(frozen=True)
+class Design:
+    """What a model's published design (its config.json on Hugging Face) says
+    about the memory a conversation takes.
+
+    kv_bytes   bytes of context cache per token of conversation: for every
+               attention layer that keeps the whole conversation, its keys
+               plus its values, at 16 bits each.
+    fixed_gb   context memory that does not grow with the conversation:
+               layers that only look back a fixed window, and the state of
+               layers that are not attention at all.
+    max_context  the longest conversation the model supports, in tokens.
+    how        one line on where kv_bytes comes from.
+    """
+    kv_bytes: int
+    fixed_gb: float
+    max_context: int
+    how: str
+    sure: bool = True   # False: a newer design; how engines store its
+                        # conversation is less settled, so less certain
+
+
+# Read from each model's config.json on Hugging Face on 23 Dec 2026.
+GPT_OSS_20B = Design(12 * 2 * 8 * 64 * 2, 0.0, 131072,
+                     "24 layers, 8 key/value heads of 64; every second layer "
+                     "only looks back 128 tokens, so 12 layers grow")
+GPT_OSS_120B = Design(18 * 2 * 8 * 64 * 2, 0.0, 131072,
+                      "36 layers, 8 key/value heads of 64; every second layer "
+                      "only looks back 128 tokens, so 18 layers grow")
+MISTRAL_M35 = Design(88 * 2 * 8 * 128 * 2, 0.0, 262144,
+                     "88 layers, 8 key/value heads of 128, all of them grow")
+QWEN35_4B = Design(8 * 2 * 4 * 256 * 2, 0.1, 262144,
+                   "32 layers, of which 8 are full attention (4 key/value "
+                   "heads of 256); the other 24 keep a small fixed state")
+QWEN35_9B = QWEN35_4B
+QWEN38_27B = Design(16 * 2 * 4 * 256 * 2, 0.2, 262144,
+                    "64 layers, of which 16 are full attention (4 key/value "
+                    "heads of 256); the other 48 keep a small fixed state")
+QWEN4_35B = Design(10 * 2 * 2 * 256 * 2, 0.1, 1048576,
+                   "40 layers, of which 10 are full attention (2 key/value "
+                   "heads of 256); its small index cache is not counted",
+                   sure=False)
+GEMMA4_31B = Design(10 * 2 * 4 * 512 * 2, 0.84, 262144,
+                    "60 layers, of which 10 are full attention (4 key/value "
+                    "heads of 512); the other 50 look back 1,024 tokens "
+                    "(0.84 GB, fixed)")
+GEMMA4_26B = Design(5 * 2 * 2 * 512 * 2, 0.21, 262144,
+                    "30 layers, of which 5 are full attention (2 key/value "
+                    "heads of 512); the other 25 look back 1,024 tokens "
+                    "(0.21 GB, fixed)")
+GEMMA4_12B = Design(8 * 2 * 1 * 512 * 2, 0.34, 262144,
+                    "48 layers, of which 8 are full attention (1 key/value "
+                    "head of 512); the other 40 look back 1,024 tokens "
+                    "(0.34 GB, fixed)")
+GLM47_FLASH = Design(47 * (576 + 512) * 2, 0.0, 202752,
+                     "47 layers of compressed attention: 576 for the keys "
+                     "and 512 for the values per layer",
+                     sure=False)
+GLM53 = Design(78 * (576 + 512) * 2, 0.0, 1048576,
+               "78 layers of compressed attention: 576 for the keys and 512 "
+               "for the values per layer; its index cache is not counted",
+               sure=False)
+NEMOTRON3_ULTRA = Design(9 * 2 * 2 * 128 * 2, 0.2, 262144,
+                         "83 layers, of which 9 are attention (2 key/value "
+                         "heads of 128); the others keep a small fixed state",
+                         sure=False)
+
+
 @dataclass(frozen=True)
 class Model:
     name: str
@@ -31,7 +99,8 @@ class Model:
     file_gb: float          # download size
     total_b: float          # parameters, billions
     active_b: float         # parameters used per word (= total for dense)
-    context: int = 32768
+    design: Design
+    context: int = 32768    # the context its line is worked out for
     mem_gb: float = 0.0     # what sits in memory if not the whole file
     measured: str = ""      # a real measurement, if we have one
     note: str = ""
@@ -45,24 +114,26 @@ class Model:
 # models with a "measured" line were timed by us; every other speed this
 # script prints is an estimate.
 MODELS: List[Model] = [
-    Model("GLM-5.3", "3-bit (UD-Q3_K_XL)", 343.0, 744, 40),
-    Model("Nemotron 3 Ultra", "4-bit (UD-Q4_K_M)", 359.2, 550, 55),
+    Model("GLM-5.3", "3-bit (UD-Q3_K_XL)", 343.0, 744, 40, GLM53),
+    Model("Nemotron 3 Ultra", "4-bit (UD-Q4_K_M)", 359.2, 550, 55,
+          NEMOTRON3_ULTRA),
     Model("Mistral Medium 3.5 128B", "4-bit (Q4_K_M)", 78.4, 128, 128,
+          MISTRAL_M35,
           note="licence: companies above US$20M monthly revenue need Mistral's permission"),
-    Model("gpt-oss 120B", "MXFP4", 63.4, 117, 5.1),
-    Model("Qwen 4 35B-A3B", "6-bit (Q6_K)", 53.3, 35, 3, mem_gb=40.0),
-    Model("Qwen 4 35B-A3B", "4-bit (Q4_K_M)", 37.3, 35, 3, mem_gb=26.0,
+    Model("gpt-oss 120B", "MXFP4", 63.4, 117, 5.1, GPT_OSS_120B),
+    Model("Qwen 4 35B-A3B", "6-bit (Q6_K)", 53.3, 35, 3, QWEN4_35B, mem_gb=40.0),
+    Model("Qwen 4 35B-A3B", "4-bit (Q4_K_M)", 37.3, 35, 3, QWEN4_35B, mem_gb=26.0,
           measured="42-44 tokens/s on an M5 Pro MacBook Pro, 48 GB"),
-    Model("Qwen3.8 27B", "8-bit (Q8_0)", 29.1, 27, 27),
-    Model("Qwen3.8 27B", "5-bit (Q5_K_M)", 20.9, 27, 27,
+    Model("Qwen3.8 27B", "8-bit (Q8_0)", 29.1, 27, 27, QWEN38_27B),
+    Model("Qwen3.8 27B", "5-bit (Q5_K_M)", 20.9, 27, 27, QWEN38_27B,
           measured="9-10 tokens/s on an M5 Pro MacBook Pro, 48 GB"),
-    Model("GLM-4.7 Flash", "4-bit (Q4_K_M)", 18.5, 30, 3),
-    Model("Gemma 4 31B", "4-bit QAT (Q4_0)", 17.7, 31, 31),
-    Model("Gemma 4 26B-A4B", "4-bit QAT (Q4_0)", 14.4, 25, 4),
-    Model("gpt-oss 20B", "MXFP4", 12.1, 21, 3.6),
-    Model("Gemma 4 12B", "4-bit QAT (Q4_0)", 7.0, 12, 12, context=16384),
-    Model("Qwen3.5 9B", "4-bit (Q4_K_M)", 6.2, 9, 9, context=16384),
-    Model("Qwen3.5 4B", "4-bit (Q4_K_M)", 3.0, 4, 4, context=8192),
+    Model("GLM-4.7 Flash", "4-bit (Q4_K_M)", 18.5, 30, 3, GLM47_FLASH),
+    Model("Gemma 4 31B", "4-bit QAT (Q4_0)", 17.7, 31, 31, GEMMA4_31B),
+    Model("Gemma 4 26B-A4B", "4-bit QAT (Q4_0)", 14.4, 25, 4, GEMMA4_26B),
+    Model("gpt-oss 20B", "MXFP4", 12.1, 21, 3.6, GPT_OSS_20B),
+    Model("Gemma 4 12B", "4-bit QAT (Q4_0)", 7.0, 12, 12, GEMMA4_12B, context=16384),
+    Model("Qwen3.5 9B", "4-bit (Q4_K_M)", 6.2, 9, 9, QWEN35_9B, context=16384),
+    Model("Qwen3.5 4B", "4-bit (Q4_K_M)", 3.0, 4, 4, QWEN35_4B, context=8192),
 ]
 MODELS.sort(key=lambda m: m.file_gb, reverse=True)
 
@@ -127,15 +198,19 @@ def weights_gb(m: Model) -> float:
     return m.resident_gb * 1.05
 
 
+def run_context(m: Model, context: Optional[int] = None) -> int:
+    """The context a line is worked out for: the one asked for, never more
+    than the model supports; without one, the model's usual context."""
+    return min(context, m.design.max_context) if context else m.context
+
+
 def seat_gb(m: Model, context: Optional[int] = None) -> float:
-    """Memory for one conversation (the context cache). An estimate, not a
-    measurement. It is worked out for the model's usual context (m.context)
-    and grows in step with the context: twice the context, twice the memory."""
-    s = (0.6 + 0.06 * m.resident_gb) * (m.context / 32768.0)
-    s = min(6.0, max(0.2, s))
-    if context and context != m.context:
-        s *= context / m.context
-    return s
+    """Memory for one conversation (the context cache), calculated from the
+    model's published design: the part that grows with every token, plus the
+    part that does not. It assumes an engine that stores each design the
+    efficient way; see the README."""
+    d = m.design
+    return d.kv_bytes * run_context(m, context) / 1e9 + d.fixed_gb
 
 
 def load_gb(m: Model, context: Optional[int] = None) -> float:
@@ -143,34 +218,32 @@ def load_gb(m: Model, context: Optional[int] = None) -> float:
     return weights_gb(m) + seat_gb(m, context)
 
 
-# Largest contexts are not reported above this: beyond it, what the model
-# itself supports matters more than memory, and this tool does not know it.
-CONTEXT_CAP = 131072
-
-
 def max_context(m: Model, room_gb: float) -> int:
     """The largest context (tokens, in steps of 1,024) that fits in room_gb
-    next to the model. 0 = the model itself does not fit. CONTEXT_CAP = that
-    much or more."""
-    spare = room_gb - weights_gb(m)
+    next to the model, never more than the model supports. 0 = the model
+    itself does not fit."""
+    d = m.design
+    spare = room_gb - weights_gb(m) - d.fixed_gb
     if spare <= 0:
         return 0
-    tokens = spare / seat_gb(m) * m.context
-    return int(min(CONTEXT_CAP, tokens // 1024 * 1024))
+    tokens = int(spare * 1e9 / d.kv_bytes) // 1024 * 1024
+    return min(d.max_context, tokens)
 
 
 def context_word(tokens: int) -> str:
+    if tokens >= 1048576 and tokens % 1048576 == 0:
+        return f"{tokens // 1048576}M"
     return f"{tokens // 1024}k" if tokens % 1024 == 0 else f"{tokens:,}"
 
 
-def context_range(safe: int, limit: int) -> str:
+def context_range(safe: int, limit: int, most: int, sure: bool = True) -> str:
     def w(t: int) -> str:
-        if t >= CONTEXT_CAP:
-            return "128k or more"
-        return context_word(t) if t >= 1024 else "none"
-    if safe == limit:
-        return w(safe)
-    return f"{w(safe)} safe, {w(limit)} at the limit"
+        if t < 1024:
+            return "none"
+        return context_word(t) + (" (the most the model supports)"
+                                  if t >= most else "")
+    text = w(safe) if safe == limit else f"{w(safe)} safe, {w(limit)} at the limit"
+    return text if sure else text + "; newer design, less certain"
 
 
 def tokens_per_second(m: Model, bandwidth_gbs: float) -> float:
@@ -280,7 +353,12 @@ def report(mc: Machine, context: Optional[int] = None) -> dict:
             "needs_gb": round(need, 1),
             "weights_gb": round(weights_gb(m), 1),
             "conversation_gb": round(seat_gb(m, context), 1),
-            "context": context or m.context,
+            "context": run_context(m, context),
+            "model_max_context": m.design.max_context,
+            "context_bytes_per_token": m.design.kv_bytes,
+            "context_fixed_gb": m.design.fixed_gb,
+            "context_basis": m.design.how,
+            "context_certain": m.design.sure,
             "fits": fits,
             "fits_at_limit": need <= limit,
             "max_context_safe": max_context(m, budget),
@@ -298,7 +376,6 @@ def report(mc: Machine, context: Optional[int] = None) -> dict:
         None) or next((r for r in rows if r["fits"]), None)
     return {"machine": asdict(mc), "budget_gb": round(budget, 1),
             "limit_gb": round(limit, 1),
-            "context_cap": CONTEXT_CAP,
             "context": context or "each model's usual context",
             "best": best, "models": rows}
 
@@ -355,7 +432,8 @@ def print_report(r: dict, show_all: bool) -> None:
             print(f"{'':9}measured: {x['measured']}")
         if x["max_context_limit"]:
             print(f"{'':9}largest context that fits: " + context_range(
-                x["max_context_safe"], x["max_context_limit"]))
+                x["max_context_safe"], x["max_context_limit"],
+                x["model_max_context"], x["context_certain"]))
         if x["fits_graphics_card"]:
             print(f"{'':9}fits entirely on your graphics card (fastest)")
         elif x["fits_graphics_card_at_limit"]:
@@ -363,7 +441,8 @@ def print_report(r: dict, show_all: bool) -> None:
                   "(nothing else using the card)")
         if x["card_max_context_limit"]:
             print(f"{'':9}largest context on the card: " + context_range(
-                x["card_max_context_safe"], x["card_max_context_limit"]))
+                x["card_max_context_safe"], x["card_max_context_limit"],
+                x["model_max_context"], x["context_certain"]))
         if x["note"]:
             print(f"{'':9}{x['note']}")
     if r["best"]:
@@ -372,17 +451,17 @@ def print_report(r: dict, show_all: bool) -> None:
     for n in mc["notes"]:
         print(f"\nNote: {n}")
     print("\nMemory is the model plus one conversation at the context shown "
-          "(8k = 8,192 tokens).\nThe conversation part is an estimate and "
-          "grows with the context: a model that fits\nat 32k may not fit at "
-          "128k. Try --context 131072. Check that the model supports\nthe "
-          "context you choose.")
+          "(8k = 8,192 tokens).\nThe conversation part is calculated from "
+          "each model's published design and grows\nwith the context: a "
+          "model that fits at 32k may not fit at 128k. Try --context 128k.\n"
+          "It assumes an engine that stores each design the efficient way; "
+          "--json shows the\nfigures behind each model.")
     print("\nSafe keeps a quarter of your memory (at least 8 GB) free. At the "
           "limit keeps only\n4 GB for the system (3 GB on 8 GB or less): close "
           "every other app, and expect\nthe computer to slow down if anything "
           "else needs memory. On a Mac, going far\npast the safe figure can "
           "also need the system's graphics memory limit raised\n"
-          "(iogpu.wired_limit_mb). Largest contexts stop at 128k: past that, "
-          "what the\nmodel itself supports matters more than memory.\n")
+          "(iogpu.wired_limit_mb).\n")
     print("Speeds are estimates (about +/- 30%) unless marked measured.")
 
 
@@ -414,7 +493,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         "much memory, e.g. 24")
     p.add_argument("--context", type=_context_arg, metavar="TOKENS",
                    help="room for this much conversation with every model, "
-                        "e.g. 65536 or 64k (default: each model's usual "
+                        "e.g. 65536 or 64k; a model that supports less "
+                        "gets its own maximum (default: each model's usual "
                         "context, shown on its line)")
     p.add_argument("--all", action="store_true",
                    help="also list the models that don't fit")

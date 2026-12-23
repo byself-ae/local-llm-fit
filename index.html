@@ -64,7 +64,8 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 <option value="0">Each model's usual size</option>
 <option value="4096">4k tokens</option><option value="8192">8k tokens</option>
 <option value="16384">16k tokens</option><option value="32768">32k tokens</option>
-<option value="65536">64k tokens</option><option value="131072">128k tokens</option></select></div>
+<option value="65536">64k tokens</option><option value="131072">128k tokens</option>
+<option value="262144">256k tokens</option></select></div>
 </div>
 <details><summary>Where do I find this?</summary>
 <p id="help"></p></details>
@@ -80,9 +81,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 </section>
 
 <footer>
-<p>The memory a model needs is the model itself plus room for one conversation, at the context shown. The context is how much of the conversation the model keeps in view, counted in tokens (8k is 8,192). The conversation part is an estimate, and it grows with the context: a model that fits at 32k may not fit at 128k. Not every model supports a very large context, so check the model before you rely on one.</p>
-<p>These are estimates. A token is a bit less than a word. Speeds can be about 30% off either way, and more on a PC, where the page assumes ordinary memory (50 GB/s). </p>
-<p>Every result comes with two figures. <b>Safe</b> keeps a quarter of your memory, and at least 8 GB, free for your other apps (half, below 16 GB), and a tenth of a graphics card. <b>At the limit</b> keeps only 4 GB for the system (3 GB on 8 GB or less) and half a gigabyte of the card: close every other app, and expect the computer to slow down if anything else needs memory. On a Mac, going far past the safe figure can also need the system's graphics memory limit raised. Largest contexts stop at "128k or more", because past that what the model itself supports matters more than memory.</p>
+<p>The memory a model needs is the model itself plus room for one conversation, at the context shown. The context is how much of the conversation the model keeps in view, counted in tokens (8k is 8,192). The conversation part grows with the context: a model that fits at 32k may not fit at 128k. It is calculated from each model's published design, not measured, and it assumes a program that stores each design the efficient way; one that does not will use more. For the newer designs the page says "less certain". No model is given more context than it supports.</p>
+<p>Speeds are estimates. A token is a bit less than a word. Speeds can be about 30% off either way, and more on a PC, where the page assumes ordinary memory (50 GB/s). </p>
+<p>Every result comes with two figures. <b>Safe</b> keeps a quarter of your memory, and at least 8 GB, free for your other apps (half, below 16 GB), and a tenth of a graphics card. <b>At the limit</b> keeps only 4 GB for the system (3 GB on 8 GB or less) and half a gigabyte of the card: close every other app, and expect the computer to slow down if anything else needs memory. On a Mac, going far past the safe figure can also need the system's graphics memory limit raised.</p>
 <p>Prefer the command line, or want to see how it works? <a href="https://github.com/byself-ae/local-llm-fit">The code is here</a>. For hundreds of models and real benchmarks, use <a href="https://github.com/AlexsJones/llmfit">llmfit</a>.</p>
 <p>Made by the team at byself.</p>
 </footer>
@@ -91,7 +92,6 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 <script type="application/json" id="data">
 {
  "efficiency": 0.6,
- "context_cap": 131072,
  "chips": {
   "m1": 68,
   "m1 pro": 200,
@@ -118,8 +118,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit (UD-Q4_K_M)",
    "file": 359.2,
    "weights": 377.16,
-   "seat": 6.0,
+   "kv": 9216,
+   "fixed": 0.2,
    "context": 32768,
+   "max": 262144,
+   "sure": false,
    "active": 35.92,
    "note": ""
   },
@@ -128,8 +131,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "3-bit (UD-Q3_K_XL)",
    "file": 343.0,
    "weights": 360.15,
-   "seat": 6.0,
+   "kv": 169728,
+   "fixed": 0.0,
    "context": 32768,
+   "max": 1048576,
+   "sure": false,
    "active": 18.4409,
    "note": ""
   },
@@ -138,8 +144,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit (Q4_K_M)",
    "file": 78.4,
    "weights": 82.32,
-   "seat": 5.304,
+   "kv": 360448,
+   "fixed": 0.0,
    "context": 32768,
+   "max": 262144,
+   "sure": true,
    "active": 78.4,
    "note": "licence: companies above US$20M monthly revenue need Mistral's permission"
   },
@@ -148,8 +157,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "MXFP4",
    "file": 63.4,
    "weights": 66.57,
-   "seat": 4.404,
+   "kv": 36864,
+   "fixed": 0.0,
    "context": 32768,
+   "max": 131072,
+   "sure": true,
    "active": 2.7636,
    "note": ""
   },
@@ -158,8 +170,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "6-bit (Q6_K)",
    "file": 53.3,
    "weights": 42.0,
-   "seat": 3.0,
+   "kv": 20480,
+   "fixed": 0.1,
    "context": 32768,
+   "max": 1048576,
+   "sure": false,
    "active": 4.5686,
    "note": ""
   },
@@ -168,8 +183,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit (Q4_K_M)",
    "file": 37.3,
    "weights": 27.3,
-   "seat": 2.16,
+   "kv": 20480,
+   "fixed": 0.1,
    "context": 32768,
+   "max": 1048576,
+   "sure": false,
    "active": 3.1971,
    "note": ""
   },
@@ -178,8 +196,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "8-bit (Q8_0)",
    "file": 29.1,
    "weights": 30.555,
-   "seat": 2.346,
+   "kv": 65536,
+   "fixed": 0.2,
    "context": 32768,
+   "max": 262144,
+   "sure": true,
    "active": 29.1,
    "note": ""
   },
@@ -188,8 +209,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "5-bit (Q5_K_M)",
    "file": 20.9,
    "weights": 21.945,
-   "seat": 1.854,
+   "kv": 65536,
+   "fixed": 0.2,
    "context": 32768,
+   "max": 262144,
+   "sure": true,
    "active": 20.9,
    "note": ""
   },
@@ -198,8 +222,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit (Q4_K_M)",
    "file": 18.5,
    "weights": 19.425,
-   "seat": 1.71,
+   "kv": 102272,
+   "fixed": 0.0,
    "context": 32768,
+   "max": 202752,
+   "sure": false,
    "active": 1.85,
    "note": ""
   },
@@ -208,8 +235,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit QAT (Q4_0)",
    "file": 17.7,
    "weights": 18.585,
-   "seat": 1.662,
+   "kv": 81920,
+   "fixed": 0.84,
    "context": 32768,
+   "max": 262144,
+   "sure": true,
    "active": 17.7,
    "note": ""
   },
@@ -218,8 +248,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit QAT (Q4_0)",
    "file": 14.4,
    "weights": 15.12,
-   "seat": 1.464,
+   "kv": 20480,
+   "fixed": 0.21,
    "context": 32768,
+   "max": 262144,
+   "sure": true,
    "active": 2.304,
    "note": ""
   },
@@ -228,8 +261,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "MXFP4",
    "file": 12.1,
    "weights": 12.705,
-   "seat": 1.326,
+   "kv": 24576,
+   "fixed": 0.0,
    "context": 32768,
+   "max": 131072,
+   "sure": true,
    "active": 2.0743,
    "note": ""
   },
@@ -238,8 +274,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit QAT (Q4_0)",
    "file": 7.0,
    "weights": 7.35,
-   "seat": 0.51,
+   "kv": 16384,
+   "fixed": 0.34,
    "context": 16384,
+   "max": 262144,
+   "sure": true,
    "active": 7.0,
    "note": ""
   },
@@ -248,8 +287,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit (Q4_K_M)",
    "file": 6.2,
    "weights": 6.51,
-   "seat": 0.486,
+   "kv": 32768,
+   "fixed": 0.1,
    "context": 16384,
+   "max": 262144,
+   "sure": true,
    "active": 6.2,
    "note": ""
   },
@@ -258,8 +300,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "quant": "4-bit (Q4_K_M)",
    "file": 3.0,
    "weights": 3.15,
-   "seat": 0.2,
+   "kv": 32768,
+   "fixed": 0.1,
    "context": 8192,
+   "max": 262144,
+   "sure": true,
    "active": 3.0,
    "note": ""
   }
@@ -291,18 +336,24 @@ const budget = gb => Math.max(0, gb - (gb < 16 ? gb / 2 : Math.max(8, gb / 4)));
 const limit = gb => Math.max(budget(gb), gb - (gb <= 8 ? 3 : 4));
 const cardSafe = c => c * 0.9, cardLimit = c => Math.max(0, c - 0.5);
 // Largest context that fits in `room` next to the model, in steps of 1,024,
-// reported up to the cap ("128k or more").
-const maxCtx = (m, room) => room - m.weights <= 0 ? 0
-  : Math.min(D.context_cap, Math.floor((room - m.weights) / m.seat * m.context / 1024) * 1024);
-const ctxRange = (a, b) => {
-  const w = t => t >= D.context_cap ? "128k or more" : t >= 1024 ? ctxWord(t) : "none";
-  return a === b ? w(a) : w(a) + " safe, " + w(b) + " at the limit";
+// never more than the model supports.
+const maxCtx = (m, room) => {
+  const spare = room - m.weights - m.fixed;
+  return spare <= 0 ? 0 : Math.min(m.max, Math.floor(spare * 1e9 / m.kv / 1024) * 1024);
+};
+const ctxRange = (m, a, b) => {
+  const w = t => t < 1024 ? "none" : ctxWord(t) + (t >= m.max ? " (the most the model supports)" : "");
+  return (a === b ? w(a) : w(a) + " safe, " + w(b) + " at the limit")
+    + (m.sure ? "" : "; newer design, less certain");
 };
 
 // Memory a model needs: its weights plus one conversation. The conversation
 // part grows in step with the context (ctx 0 = the model's usual context).
-const needGb = (m, ctx) => m.weights + (ctx ? m.seat * ctx / m.context : m.seat);
-const ctxWord = t => (t / 1024) + "k";
+// The conversation part is calculated from the model's published design: a
+// part that grows with every token (kv, in bytes) and a part that does not.
+const runCtx = (m, ctx) => ctx ? Math.min(ctx, m.max) : m.context;
+const needGb = (m, ctx) => m.weights + m.kv * runCtx(m, ctx) / 1e9 + m.fixed;
+const ctxWord = t => t >= 1048576 && t % 1048576 === 0 ? (t / 1048576) + "M" : Math.round(t / 1024) + "k";
 
 function work(k, chip, mem, card, ctx) {
   const bw = k === "mac" ? D.chips[chip] : PC_BANDWIDTH;
@@ -310,14 +361,14 @@ function work(k, chip, mem, card, ctx) {
     const need = needGb(m, ctx);
     const hasCard = k === "pc" && card > 0;
     return {
-      ...m, need, ctx: ctx || m.context,
+      ...m, need, ctx: runCtx(m, ctx),
       onCard: hasCard && need <= cardSafe(card),
       onCardLimit: hasCard && need <= cardLimit(card),
       fits: need <= budget(mem),
       fitsLimit: need <= limit(mem),
       ctxRange: hasCard && m.weights < cardLimit(card)
-        ? "Largest context on the card: " + ctxRange(maxCtx(m, cardSafe(card)), maxCtx(m, cardLimit(card)))
-        : "Largest context that fits: " + ctxRange(maxCtx(m, budget(mem)), maxCtx(m, limit(mem))),
+        ? "Largest context on the card: " + ctxRange(m, maxCtx(m, cardSafe(card)), maxCtx(m, cardLimit(card)))
+        : "Largest context that fits: " + ctxRange(m, maxCtx(m, budget(mem)), maxCtx(m, limit(mem))),
       tps: Math.round(bw / Math.max(m.active, 0.1) * D.efficiency)
     };
   }).filter(m => m.fitsLimit || m.onCardLimit);

@@ -17,13 +17,15 @@ BLOCK = re.compile(r'(<script type="application/json" id="data">)(.*?)(</script>
 def data() -> dict:
     return {
         "efficiency": f.EFFICIENCY,
-        "context_cap": f.CONTEXT_CAP,
         "chips": f.APPLE_BANDWIDTH,
         "models": [{
             "name": m.name, "quant": m.quant, "file": m.file_gb,
             "weights": round(f.weights_gb(m), 3),
-            "seat": round(f.seat_gb(m), 4),
+            "kv": m.design.kv_bytes,
+            "fixed": m.design.fixed_gb,
             "context": m.context,
+            "max": m.design.max_context,
+            "sure": m.design.sure,
             "active": round(m.file_gb * m.active_b / m.total_b, 4),
             "note": m.note,
         } for m in f.MODELS],
