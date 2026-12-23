@@ -20,7 +20,7 @@ import sys
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 
 # ----------------------------------------------------------------- models
@@ -102,14 +102,29 @@ def budget_gb(memory_gb: float) -> float:
     return max(0.0, memory_gb - reserve)
 
 
-def seat_gb(m: Model) -> float:
-    """Memory for one conversation (the context cache), estimated."""
+def weights_gb(m: Model) -> float:
+    """The model itself in memory, with a little room around it."""
+    return m.resident_gb * 1.05
+
+
+def seat_gb(m: Model, context: Optional[int] = None) -> float:
+    """Memory for one conversation (the context cache). An estimate, not a
+    measurement. It is worked out for the model's usual context (m.context)
+    and grows in step with the context: twice the context, twice the memory."""
     s = (0.6 + 0.06 * m.resident_gb) * (m.context / 32768.0)
-    return min(6.0, max(0.2, s))
+    s = min(6.0, max(0.2, s))
+    if context and context != m.context:
+        s *= context / m.context
+    return s
 
 
-def load_gb(m: Model) -> float:
-    return m.resident_gb * 1.05 + seat_gb(m)
+def load_gb(m: Model, context: Optional[int] = None) -> float:
+    """Memory the model needs: its weights plus one conversation."""
+    return weights_gb(m) + seat_gb(m, context)
+
+
+def context_word(tokens: int) -> str:
+    return f"{tokens // 1024}k" if tokens % 1024 == 0 else f"{tokens:,}"
 
 
 def tokens_per_second(m: Model, bandwidth_gbs: float) -> float:
@@ -200,11 +215,13 @@ def detect() -> Machine:
 
 
 # ----------------------------------------------------------------- report
-def report(mc: Machine) -> dict:
+def report(mc: Machine, context: Optional[int] = None) -> dict:
+    """context: tokens of conversation to make room for, the same for every
+    model. None = each model's usual context."""
     budget = budget_gb(mc.memory_gb)
     rows = []
     for m in MODELS:
-        need = load_gb(m)
+        need = load_gb(m, context)
         fits = need <= budget
         on_gpu = (not mc.unified and mc.gpu_memory_gb > 0
                   and need <= mc.gpu_memory_gb * 0.9)
@@ -212,7 +229,11 @@ def report(mc: Machine) -> dict:
                                                          mc.bandwidth_gbs) else 0
         rows.append({
             "model": m.name, "quant": m.quant, "download_gb": m.file_gb,
-            "needs_gb": round(need, 1), "fits": fits,
+            "needs_gb": round(need, 1),
+            "weights_gb": round(weights_gb(m), 1),
+            "conversation_gb": round(seat_gb(m, context), 1),
+            "context": context or m.context,
+            "fits": fits,
             "fits_graphics_card": on_gpu,
             "est_tokens_per_second": round(tps) if tps else None,
             "measured": m.measured, "note": m.note,
@@ -222,6 +243,7 @@ def report(mc: Machine) -> dict:
         r["est_tokens_per_second"] is None or r["est_tokens_per_second"] >= 8)),
         None) or next((r for r in rows if r["fits"]), None)
     return {"machine": asdict(mc), "budget_gb": round(budget, 1),
+            "context": context or "each model's usual context",
             "best": best, "models": rows}
 
 
@@ -250,7 +272,12 @@ def print_report(r: dict, show_all: bool) -> None:
             g += f"  ({mc['gpu_memory_gb']:.0f} GB on the card)"
         print(f"Graphics     {g}")
     print(f"For AI       {r['budget_gb']:.0f} GB "
-          "(the rest stays free for the system and your apps)\n")
+          "(the rest stays free for the system and your apps)")
+    if isinstance(r["context"], int):
+        print(f"Context      {r['context']:,} tokens for every model\n")
+    else:
+        print("Context      each model's usual size, shown on its line "
+              "(change it with --context)\n")
 
     rows = r["models"] if show_all else [x for x in r["models"] if x["fits"]]
     if not rows:
@@ -261,7 +288,8 @@ def print_report(r: dict, show_all: bool) -> None:
         tps = x["est_tokens_per_second"]
         speed = f"~{tps} tok/s, {speed_word(tps)}" if tps else ""
         print(f"{mark}{x['model'] + ' ' + x['quant']:<44} "
-              f"{x['needs_gb']:>6.1f} GB   {speed}")
+              f"{x['needs_gb']:>6.1f} GB at {context_word(x['context']):>4}   "
+              f"{speed}".rstrip())
         if x["measured"]:
             print(f"{'':9}measured: {x['measured']}")
         if x["fits_graphics_card"]:
@@ -273,7 +301,23 @@ def print_report(r: dict, show_all: bool) -> None:
               "(the biggest that fits at a usable speed)")
     for n in mc["notes"]:
         print(f"\nNote: {n}")
-    print("\nSpeeds are estimates (about +/- 30%) unless marked measured.")
+    print("\nMemory is the model plus one conversation at the context shown "
+          "(8k = 8,192 tokens).\nThe conversation part is an estimate and "
+          "grows with the context: a model that fits\nat 32k may not fit at "
+          "128k. Try --context 131072. Check that the model supports\nthe "
+          "context you choose.")
+    print("Speeds are estimates (about +/- 30%) unless marked measured.")
+
+
+def _context_arg(text: str) -> int:
+    s = text.strip().lower().replace(",", "")
+    try:
+        n = int(float(s[:-1]) * 1024) if s.endswith("k") else int(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError("give tokens, e.g. 32768 or 32k")
+    if not 1024 <= n <= 1048576:
+        raise argparse.ArgumentTypeError("between 1,024 and 1,048,576 tokens")
+    return n
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -288,6 +332,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--chip", metavar="NAME",
                    help='pretend chip, e.g. "Apple M4 Max" (sets bandwidth '
                         "and shared memory)")
+    p.add_argument("--context", type=_context_arg, metavar="TOKENS",
+                   help="room for this much conversation with every model, "
+                        "e.g. 65536 or 64k (default: each model's usual "
+                        "context, shown on its line)")
     p.add_argument("--all", action="store_true",
                    help="also list the models that don't fit")
     p.add_argument("--json", action="store_true", help="print JSON")
@@ -311,7 +359,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         mc.bandwidth_gbs = a.bandwidth
         mc.notes = [n for n in mc.notes if "bandwidth" not in n]
 
-    r = report(mc)
+    r = report(mc, a.context)
     if a.json:
         print(json.dumps(r, indent=2))
     else:

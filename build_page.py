@@ -20,7 +20,9 @@ def data() -> dict:
         "chips": f.APPLE_BANDWIDTH,
         "models": [{
             "name": m.name, "quant": m.quant, "file": m.file_gb,
-            "need": round(f.load_gb(m), 3),
+            "weights": round(f.weights_gb(m), 3),
+            "seat": round(f.seat_gb(m), 4),
+            "context": m.context,
             "active": round(m.file_gb * m.active_b / m.total_b, 4),
             "note": m.note,
         } for m in f.MODELS],

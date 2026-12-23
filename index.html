@@ -60,6 +60,11 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 <option value="12">NVIDIA, 12 GB</option><option value="16">NVIDIA, 16 GB</option>
 <option value="24">NVIDIA, 24 GB</option><option value="32">NVIDIA, 32 GB</option></select></div>
 <div><label class="t" for="mem">Memory</label><select id="mem"></select></div>
+<div style="grid-column:1/-1"><label class="t" for="ctx">Context (room for the conversation)</label><select id="ctx">
+<option value="0">Each model's usual size</option>
+<option value="4096">4k tokens</option><option value="8192">8k tokens</option>
+<option value="16384">16k tokens</option><option value="32768">32k tokens</option>
+<option value="65536">64k tokens</option><option value="131072">128k tokens</option></select></div>
 </div>
 <details><summary>Where do I find this?</summary>
 <p id="help"></p></details>
@@ -75,6 +80,7 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 </section>
 
 <footer>
+<p>The memory a model needs is the model itself plus room for one conversation, at the context shown. The context is how much of the conversation the model keeps in view, counted in tokens (8k is 8,192). The conversation part is an estimate, and it grows with the context: a model that fits at 32k may not fit at 128k. Not every model supports a very large context, so check the model before you rely on one.</p>
 <p>These are estimates. A token is a bit less than a word. Speeds can be about 30% off either way, and more on a PC, where the page assumes ordinary memory (50 GB/s). A quarter of your memory, and at least 8 GB, is kept free for your other apps (half, below 16 GB).</p>
 <p>Prefer the command line, or want to see how it works? <a href="https://github.com/byself-ae/local-llm-fit">The code is here</a>. For hundreds of models and real benchmarks, use <a href="https://github.com/AlexsJones/llmfit">llmfit</a>.</p>
 <p>Made by the team at byself.</p>
@@ -109,7 +115,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Nemotron 3 Ultra",
    "quant": "4-bit (UD-Q4_K_M)",
    "file": 359.2,
-   "need": 383.16,
+   "weights": 377.16,
+   "seat": 6.0,
+   "context": 32768,
    "active": 35.92,
    "note": ""
   },
@@ -117,7 +125,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "GLM-5.3",
    "quant": "3-bit (UD-Q3_K_XL)",
    "file": 343.0,
-   "need": 366.15,
+   "weights": 360.15,
+   "seat": 6.0,
+   "context": 32768,
    "active": 18.4409,
    "note": ""
   },
@@ -125,7 +135,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Mistral Medium 3.5 128B",
    "quant": "4-bit (Q4_K_M)",
    "file": 78.4,
-   "need": 87.624,
+   "weights": 82.32,
+   "seat": 5.304,
+   "context": 32768,
    "active": 78.4,
    "note": "licence: companies above US$20M monthly revenue need Mistral's permission"
   },
@@ -133,7 +145,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "gpt-oss 120B",
    "quant": "MXFP4",
    "file": 63.4,
-   "need": 70.974,
+   "weights": 66.57,
+   "seat": 4.404,
+   "context": 32768,
    "active": 2.7636,
    "note": ""
   },
@@ -141,7 +155,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Qwen 4 35B-A3B",
    "quant": "6-bit (Q6_K)",
    "file": 53.3,
-   "need": 45.0,
+   "weights": 42.0,
+   "seat": 3.0,
+   "context": 32768,
    "active": 4.5686,
    "note": ""
   },
@@ -149,7 +165,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Qwen 4 35B-A3B",
    "quant": "4-bit (Q4_K_M)",
    "file": 37.3,
-   "need": 29.46,
+   "weights": 27.3,
+   "seat": 2.16,
+   "context": 32768,
    "active": 3.1971,
    "note": ""
   },
@@ -157,7 +175,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Qwen3.8 27B",
    "quant": "8-bit (Q8_0)",
    "file": 29.1,
-   "need": 32.901,
+   "weights": 30.555,
+   "seat": 2.346,
+   "context": 32768,
    "active": 29.1,
    "note": ""
   },
@@ -165,7 +185,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Qwen3.8 27B",
    "quant": "5-bit (Q5_K_M)",
    "file": 20.9,
-   "need": 23.799,
+   "weights": 21.945,
+   "seat": 1.854,
+   "context": 32768,
    "active": 20.9,
    "note": ""
   },
@@ -173,7 +195,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "GLM-4.7 Flash",
    "quant": "4-bit (Q4_K_M)",
    "file": 18.5,
-   "need": 21.135,
+   "weights": 19.425,
+   "seat": 1.71,
+   "context": 32768,
    "active": 1.85,
    "note": ""
   },
@@ -181,7 +205,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Gemma 4 31B",
    "quant": "4-bit QAT (Q4_0)",
    "file": 17.7,
-   "need": 20.247,
+   "weights": 18.585,
+   "seat": 1.662,
+   "context": 32768,
    "active": 17.7,
    "note": ""
   },
@@ -189,7 +215,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Gemma 4 26B-A4B",
    "quant": "4-bit QAT (Q4_0)",
    "file": 14.4,
-   "need": 16.584,
+   "weights": 15.12,
+   "seat": 1.464,
+   "context": 32768,
    "active": 2.304,
    "note": ""
   },
@@ -197,7 +225,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "gpt-oss 20B",
    "quant": "MXFP4",
    "file": 12.1,
-   "need": 14.031,
+   "weights": 12.705,
+   "seat": 1.326,
+   "context": 32768,
    "active": 2.0743,
    "note": ""
   },
@@ -205,7 +235,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Gemma 4 12B",
    "quant": "4-bit QAT (Q4_0)",
    "file": 7.0,
-   "need": 7.86,
+   "weights": 7.35,
+   "seat": 0.51,
+   "context": 16384,
    "active": 7.0,
    "note": ""
   },
@@ -213,7 +245,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Qwen3.5 9B",
    "quant": "4-bit (Q4_K_M)",
    "file": 6.2,
-   "need": 6.996,
+   "weights": 6.51,
+   "seat": 0.486,
+   "context": 16384,
    "active": 6.2,
    "note": ""
   },
@@ -221,7 +255,9 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
    "name": "Qwen3.5 4B",
    "quant": "4-bit (Q4_K_M)",
    "file": 3.0,
-   "need": 3.35,
+   "weights": 3.15,
+   "seat": 0.2,
+   "context": 8192,
    "active": 3.0,
    "note": ""
   }
@@ -250,14 +286,22 @@ function memoryChoices() {
 // Same rules as llm_fit.py
 const budget = gb => Math.max(0, gb - (gb < 16 ? gb / 2 : Math.max(8, gb / 4)));
 
-function work(k, chip, mem, card) {
+// Memory a model needs: its weights plus one conversation. The conversation
+// part grows in step with the context (ctx 0 = the model's usual context).
+const needGb = (m, ctx) => m.weights + (ctx ? m.seat * ctx / m.context : m.seat);
+const ctxWord = t => (t / 1024) + "k";
+
+function work(k, chip, mem, card, ctx) {
   const bw = k === "mac" ? D.chips[chip] : PC_BANDWIDTH;
-  const rows = D.models.map(m => ({
-    ...m,
-    onCard: k === "pc" && card > 0 && m.need <= card * 0.9,
-    fits: m.need <= budget(mem),
-    tps: Math.round(bw / Math.max(m.active, 0.1) * D.efficiency)
-  })).filter(m => m.fits || m.onCard);
+  const rows = D.models.map(m => {
+    const need = needGb(m, ctx);
+    return {
+      ...m, need, ctx: ctx || m.context,
+      onCard: k === "pc" && card > 0 && need <= card * 0.9,
+      fits: need <= budget(mem),
+      tps: Math.round(bw / Math.max(m.active, 0.1) * D.efficiency)
+    };
+  }).filter(m => m.fits || m.onCard);
   const pick = rows.find(m => m.onCard) || rows.find(m => m.tps >= 8) || rows[0];
   return { rows, pick };
 }
@@ -266,6 +310,7 @@ const speed = m => m.onCard ? "Fast, on your graphics card"
   : m.tps >= 25 ? "Fast" : m.tps >= 10 ? "Comfortable"
   : m.tps >= 5 ? "Slow but usable" : "Very slow";
 const rate = m => m.onCard ? "" : "about " + Math.max(1, m.tps) + " tokens/s";
+const memory = m => "needs about " + m.need.toFixed(1) + " GB of memory (" + ctxWord(m.ctx) + " context)";
 
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -281,7 +326,7 @@ function show() {
   $("help").textContent = mac
     ? "Click the Apple menu in the top left corner, then About This Mac. It shows the chip and the memory. If it says Intel, choose the PC option here."
     : "On Windows, open Settings, then System, then About. Memory is called Installed RAM. For the graphics card, open Task Manager, then Performance, then GPU, and look for Dedicated GPU memory.";
-  const { rows, pick } = work(k, $("chip").value, +$("mem").value, +$("card").value);
+  const { rows, pick } = work(k, $("chip").value, +$("mem").value, +$("card").value, +$("ctx").value);
   const out = $("out");
   // The results above are about the computer. byself on Windows runs on the
   // processor today, so say so beside the button.
@@ -292,7 +337,9 @@ function show() {
       : "On Windows, byself runs the AI on the processor. It does not use a graphics card yet; that is planned for a later update. There is no Linux version.";
   if (!pick) {
     out.replaceChildren(el("h2", "Not comfortably, no."),
-      el("p", "The smallest model on this list needs a computer with 8 GB of memory. 16 GB is a comfortable start."));
+      el("p", +$("ctx").value && work(k, $("chip").value, +$("mem").value, +$("card").value, 0).pick
+        ? "Nothing on this list fits with a context that large. Choose a smaller context."
+        : "The smallest model on this list needs a computer with 8 GB of memory. 16 GB is a comfortable start."));
     $("go").hidden = true;
     return;
   }
@@ -301,14 +348,17 @@ function show() {
   out.replaceChildren(
     el("h2", slow ? "Yes, but slowly." : "Yes, it can."),
     el("p", "Start with this one:", "soft"),
-    el("p", pick.name, "pick"),
-    el("p", [speed(pick), rate(pick), pick.file + " GB to download"].filter(Boolean).join(" · ")));
+    el("p", pick.name + ", " + pick.quant, "pick"),
+    el("p", [speed(pick), rate(pick), pick.file + " GB to download"].filter(Boolean).join(" · ")),
+    el("p", memory(pick)[0].toUpperCase() + memory(pick).slice(1) + ".", "soft"));
+  if (pick.note) out.append(el("p", pick.note, "soft"));
   const rest = rows.filter(m => m !== pick);
   if (rest.length) {
     const ul = el("ul");
     for (const m of rest) {
       const li = el("li"), a = el("div"), s = el("div", "", "s");
-      a.append(el("b", m.name), el("small", m.quant + " · " + m.file + " GB"));
+      a.append(el("b", m.name), el("small", m.quant + " · " + m.file + " GB to download"),
+        el("small", memory(m)));
       if (m.note) a.append(el("small", m.note));
       s.append(el("span", speed(m)));
       if (rate(m)) s.append(el("small", rate(m)));

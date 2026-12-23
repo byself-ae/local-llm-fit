@@ -56,6 +56,48 @@ class FitTests(unittest.TestCase):
         self.assertIn("Our pick: gpt-oss 120B", out)
         self.assertIn("too big", out)
 
+    def test_memory_is_weights_plus_conversation(self):
+        r = json.loads(run("--chip", "Apple M5 Pro", "--memory", "48", "--json"))
+        for x in r["models"]:
+            self.assertAlmostEqual(x["needs_gb"],
+                                   x["weights_gb"] + x["conversation_gb"], delta=0.11)
+        by = {(x["model"], x["quant"]): x for x in r["models"]}
+        self.assertEqual(by[("Qwen3.5 4B", "4-bit (Q4_K_M)")]["context"], 8192)
+        self.assertEqual(by[("gpt-oss 20B", "MXFP4")]["context"], 32768)
+
+    def test_bigger_context_needs_more_memory(self):
+        usual = json.loads(run("--chip", "Apple M5 Pro", "--memory", "48", "--json"))
+        big = json.loads(run("--chip", "Apple M5 Pro", "--memory", "48",
+                             "--context", "128k", "--json"))
+        self.assertEqual(big["context"], 131072)
+        for a, b in zip(usual["models"], big["models"]):
+            self.assertEqual(a["weights_gb"], b["weights_gb"])
+            self.assertGreater(b["conversation_gb"], a["conversation_gb"])
+            self.assertEqual(b["context"], 131072)
+        # The 8-bit Qwen3.8 27B fits at its usual 32k and no longer at 128k.
+        key = ("Qwen3.8 27B", "8-bit (Q8_0)")
+        fit = lambda r: {(x["model"], x["quant"]): x["fits"] for x in r["models"]}
+        self.assertTrue(fit(usual)[key])
+        self.assertFalse(fit(big)[key])
+
+    def test_conversation_memory_grows_in_step_with_context(self):
+        m = llm_fit.MODELS[-1]
+        self.assertAlmostEqual(llm_fit.seat_gb(m, m.context), llm_fit.seat_gb(m))
+        self.assertAlmostEqual(llm_fit.seat_gb(m, m.context * 2),
+                               llm_fit.seat_gb(m) * 2)
+
+    def test_context_argument(self):
+        self.assertEqual(llm_fit._context_arg("64k"), 65536)
+        self.assertEqual(llm_fit._context_arg("32768"), 32768)
+        with self.assertRaises(Exception):
+            llm_fit._context_arg("lots")
+
+    def test_text_output_shows_context_and_quant(self):
+        out = run("--chip", "Apple M5 Pro", "--memory", "48")
+        self.assertIn("Qwen 4 35B-A3B 4-bit (Q4_K_M)", out)
+        self.assertIn("GB at  32k", out)
+        self.assertIn("GB at   8k", out)
+
     def test_models_sorted_biggest_first(self):
         sizes = [m.file_gb for m in llm_fit.MODELS]
         self.assertEqual(sizes, sorted(sizes, reverse=True))
