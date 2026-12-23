@@ -12,7 +12,7 @@ llm-fit --chip "Apple M4 Max" --memory 128
 
 Works on macOS, Windows and Linux. One Python file, no dependencies, MIT licence.
 
-**Don't want to install anything?** The same check is also a web page: pick your computer and its memory, and see what runs. Download [index.html](index.html) and open it in your browser.
+**Don't want to install anything?** Open the [web page](https://byself-ae.github.io/local-llm-fit/), pick your computer and its memory, and see what runs.
 
 **Need more than this?** [llmfit](https://github.com/AlexsJones/llmfit) covers hundreds of models and has real benchmarks. This one is small on purpose.
 
