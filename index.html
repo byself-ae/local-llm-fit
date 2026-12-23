@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can my computer run AI?</title>
+<meta name="description" content="Pick your computer and its memory, and see which AI models it can run offline, and how fast. Nothing to install.">
+<style>
+:root{--bg:#FBF6EE;--card:#fff;--ink:#14213D;--soft:#56607A;--line:#DDD5C7;--blue:#2966C1;--on-blue:#fff;--warm:#B8431B}
+@media (prefers-color-scheme:dark){:root{--bg:#121728;--card:#1B2238;--ink:#F3EDE2;--soft:#A9B2C9;--line:#333D5A;--blue:#7DB0F5;--on-blue:#121728;--warm:#F58A5E}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:44px 16px 56px}
+h1{font-size:clamp(32px,8vw,46px);line-height:1.08;letter-spacing:-.025em;margin:0 0 10px;text-wrap:balance}
+h2{font-size:26px;line-height:1.2;letter-spacing:-.015em;margin:0 0 6px;text-wrap:balance}
+h3{font-size:17px;margin:32px 0 4px}
+p{margin:0 0 12px}.soft{color:var(--soft)}
+fieldset{border:0;padding:0;margin:26px 0 0}
+legend,label.t{display:block;font-weight:650;margin-bottom:8px;padding:0}
+.kind{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kind input{position:absolute;opacity:0}
+.kind span{display:block;text-align:center;padding:14px 8px;border:2px solid var(--line);border-radius:12px;background:var(--card);font-weight:600;cursor:pointer}
+.kind input:checked+span{border-color:var(--blue);background:var(--blue);color:var(--on-blue)}
+.kind input:focus-visible+span{outline:3px solid var(--warm);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
+.row>div{min-width:0}
+select{width:100%;font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px}
+select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--warm);outline-offset:2px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--blue)}
+details p{margin:8px 0 0}
+#out{margin-top:32px;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:24px 22px}
+.pick{font-size:20px;font-weight:700;margin:16px 0 2px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:16px;padding:11px 0;border-top:1px solid var(--line)}
+li small{display:block;color:var(--soft);font-size:14px}
+li b{font-weight:600}li .s{text-align:right;flex:none;max-width:45%}
+.go{margin-top:28px}
+.btn{display:inline-block;background:var(--blue);color:var(--on-blue);text-decoration:none;font-weight:650;padding:13px 22px;border-radius:12px}
+a{color:var(--blue)}
+footer{margin-top:40px;font-size:15px;color:var(--soft)}
+@media (max-width:430px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>Can my computer run AI?</h1>
+<p class="soft">Pick your computer and see which AI models it can run offline. Nothing to install, and nothing you pick leaves this page.</p>
+
+<form>
+<fieldset><legend>My computer is a</legend>
+<div class="kind">
+<label><input type="radio" name="kind" value="mac" checked><span>Mac</span></label>
+<label><input type="radio" name="kind" value="pc"><span>Windows or Linux PC</span></label>
+</div></fieldset>
+<div class="row">
+<div id="chipBox"><label class="t" for="chip">Chip</label><select id="chip"></select></div>
+<div id="cardBox" hidden><label class="t" for="card">Graphics card</label><select id="card">
+<option value="0">I don't know, or not NVIDIA</option>
+<option value="6">NVIDIA, 6 GB</option><option value="8">NVIDIA, 8 GB</option>
+<option value="12">NVIDIA, 12 GB</option><option value="16">NVIDIA, 16 GB</option>
+<option value="24">NVIDIA, 24 GB</option><option value="32">NVIDIA, 32 GB</option></select></div>
+<div><label class="t" for="mem">Memory</label><select id="mem"></select></div>
+</div>
+<details><summary>Where do I find this?</summary>
+<p id="help"></p></details>
+</form>
+
+<section id="out" aria-live="polite"></section>
+
+<section class="go" id="go">
+<h3>Want it set up for you?</h3>
+<p>byself is a free app for Mac and Windows. It picks an offline AI that suits your computer and runs it for you.</p>
+<a class="btn" href="https://byself.ae">Get byself</a>
+</section>
+
+<footer>
+<p>These are estimates. A token is a bit less than a word. Speeds can be about 30% off either way, and more on a PC, where the page assumes ordinary memory (50 GB/s). A quarter of your memory, and at least 8 GB, is kept free for your other apps (half, below 16 GB).</p>
+<p>Prefer the command line, or want to see how it works? <a href="https://github.com/byself-ae/local-llm-fit">The code is here</a>. For hundreds of models and real benchmarks, use <a href="https://github.com/AlexsJones/llmfit">llmfit</a>.</p>
+<p>Made by the team at byself.</p>
+</footer>
+</main>
+
+<script type="application/json" id="data">
+{
+ "efficiency": 0.6,
+ "chips": {
+  "m1": 68,
+  "m1 pro": 200,
+  "m1 max": 400,
+  "m1 ultra": 800,
+  "m2": 100,
+  "m2 pro": 200,
+  "m2 max": 400,
+  "m2 ultra": 800,
+  "m3": 100,
+  "m3 pro": 150,
+  "m3 max": 300,
+  "m3 ultra": 819,
+  "m4": 120,
+  "m4 pro": 273,
+  "m4 max": 410,
+  "m5": 153,
+  "m5 pro": 273,
+  "m5 max": 410
+ },
+ "models": [
+  {
+   "name": "Nemotron 3 Ultra",
+   "quant": "4-bit (UD-Q4_K_M)",
+   "file": 359.2,
+   "need": 383.16,
+   "active": 35.92,
+   "note": ""
+  },
+  {
+   "name": "GLM-5.3",
+   "quant": "3-bit (UD-Q3_K_XL)",
+   "file": 343.0,
+   "need": 366.15,
+   "active": 18.4409,
+   "note": ""
+  },
+  {
+   "name": "Mistral Medium 3.5 128B",
+   "quant": "4-bit (Q4_K_M)",
+   "file": 78.4,
+   "need": 87.624,
+   "active": 78.4,
+   "note": "licence: companies above US$20M monthly revenue need Mistral's permission"
+  },
+  {
+   "name": "gpt-oss 120B",
+   "quant": "MXFP4",
+   "file": 63.4,
+   "need": 70.974,
+   "active": 2.7636,
+   "note": ""
+  },
+  {
+   "name": "Qwen 4 35B-A3B",
+   "quant": "6-bit (Q6_K)",
+   "file": 53.3,
+   "need": 45.0,
+   "active": 4.5686,
+   "note": ""
+  },
+  {
+   "name": "Qwen 4 35B-A3B",
+   "quant": "4-bit (Q4_K_M)",
+   "file": 37.3,
+   "need": 29.46,
+   "active": 3.1971,
+   "note": ""
+  },
+  {
+   "name": "Qwen3.8 27B",
+   "quant": "8-bit (Q8_0)",
+   "file": 29.1,
+   "need": 32.901,
+   "active": 29.1,
+   "note": ""
+  },
+  {
+   "name": "Qwen3.8 27B",
+   "quant": "5-bit (Q5_K_M)",
+   "file": 20.9,
+   "need": 23.799,
+   "active": 20.9,
+   "note": ""
+  },
+  {
+   "name": "GLM-4.7 Flash",
+   "quant": "4-bit (Q4_K_M)",
+   "file": 18.5,
+   "need": 21.135,
+   "active": 1.85,
+   "note": ""
+  },
+  {
+   "name": "Gemma 4 31B",
+   "quant": "4-bit QAT (Q4_0)",
+   "file": 17.7,
+   "need": 20.247,
+   "active": 17.7,
+   "note": ""
+  },
+  {
+   "name": "Gemma 4 26B-A4B",
+   "quant": "4-bit QAT (Q4_0)",
+   "file": 14.4,
+   "need": 16.584,
+   "active": 2.304,
+   "note": ""
+  },
+  {
+   "name": "gpt-oss 20B",
+   "quant": "MXFP4",
+   "file": 12.1,
+   "need": 14.031,
+   "active": 2.0743,
+   "note": ""
+  },
+  {
+   "name": "Gemma 4 12B",
+   "quant": "4-bit QAT (Q4_0)",
+   "file": 7.0,
+   "need": 7.86,
+   "active": 7.0,
+   "note": ""
+  },
+  {
+   "name": "Qwen3.5 9B",
+   "quant": "4-bit (Q4_K_M)",
+   "file": 6.2,
+   "need": 6.996,
+   "active": 6.2,
+   "note": ""
+  },
+  {
+   "name": "Qwen3.5 4B",
+   "quant": "4-bit (Q4_K_M)",
+   "file": 3.0,
+   "need": 3.35,
+   "active": 3.0,
+   "note": ""
+  }
+ ]
+}
+</script>
+<script>
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const PC_BANDWIDTH = 50; // GB/s, ordinary dual-channel memory
+const kind = () => document.querySelector("[name=kind]:checked").value;
+
+const chipName = k => "Apple " + k.replace(/^m/, "M").replace(/ (.)/, (_, c) => " " + c.toUpperCase());
+for (const k of Object.keys(D.chips).reverse()) $("chip").add(new Option(chipName(k), k));
+$("chip").value = "m4";
+
+function memoryChoices() {
+  const keep = $("mem").value || "16";
+  const list = kind() === "mac"
+    ? [8, 16, 18, 24, 32, 36, 48, 64, 96, 128, 192, 256, 512]
+    : [4, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256];
+  $("mem").replaceChildren(...list.map(g => new Option(g + " GB", g)));
+  $("mem").value = list.includes(+keep) ? keep : "16";
+}
+
+// Same rules as llm_fit.py
+const budget = gb => Math.max(0, gb - (gb < 16 ? gb / 2 : Math.max(8, gb / 4)));
+
+function work(k, chip, mem, card) {
+  const bw = k === "mac" ? D.chips[chip] : PC_BANDWIDTH;
+  const rows = D.models.map(m => ({
+    ...m,
+    onCard: k === "pc" && card > 0 && m.need <= card * 0.9,
+    fits: m.need <= budget(mem),
+    tps: Math.round(bw / Math.max(m.active, 0.1) * D.efficiency)
+  })).filter(m => m.fits || m.onCard);
+  const pick = rows.find(m => m.onCard) || rows.find(m => m.tps >= 8) || rows[0];
+  return { rows, pick };
+}
+
+const speed = m => m.onCard ? "Fast, on your graphics card"
+  : m.tps >= 25 ? "Fast" : m.tps >= 10 ? "Comfortable"
+  : m.tps >= 5 ? "Slow but usable" : "Very slow";
+const rate = m => m.onCard ? "" : "about " + Math.max(1, m.tps) + " tokens/s";
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+function show() {
+  const k = kind(), mac = k === "mac";
+  $("chipBox").hidden = !mac;
+  $("cardBox").hidden = mac;
+  $("help").textContent = mac
+    ? "Click the Apple menu in the top left corner, then About This Mac. It shows the chip and the memory. If it says Intel, choose the PC option here."
+    : "On Windows, open Settings, then System, then About. Memory is called Installed RAM. For the graphics card, open Task Manager, then Performance, then GPU, and look for Dedicated GPU memory.";
+  const { rows, pick } = work(k, $("chip").value, +$("mem").value, +$("card").value);
+  const out = $("out");
+  if (!pick) {
+    out.replaceChildren(el("h2", "Not comfortably, no."),
+      el("p", "The smallest model on this list needs a computer with 8 GB of memory. 16 GB is a comfortable start."));
+    $("go").hidden = true;
+    return;
+  }
+  $("go").hidden = false;
+  const slow = !pick.onCard && pick.tps < 5;
+  out.replaceChildren(
+    el("h2", slow ? "Yes, but slowly." : "Yes, it can."),
+    el("p", "Start with this one:", "soft"),
+    el("p", pick.name, "pick"),
+    el("p", [speed(pick), rate(pick), pick.file + " GB to download"].filter(Boolean).join(" · ")));
+  const rest = rows.filter(m => m !== pick);
+  if (rest.length) {
+    const ul = el("ul");
+    for (const m of rest) {
+      const li = el("li"), a = el("div"), s = el("div", "", "s");
+      a.append(el("b", m.name), el("small", m.quant + " · " + m.file + " GB"));
+      if (m.note) a.append(el("small", m.note));
+      s.append(el("span", speed(m)));
+      if (rate(m)) s.append(el("small", rate(m)));
+      li.append(a, s); ul.append(li);
+    }
+    out.append(el("h3", "It can also run"), ul);
+  }
+}
+
+document.querySelector("form").addEventListener("change", e => {
+  if (e.target.name === "kind") memoryChoices();
+  show();
+});
+memoryChoices();
+show();
+</script>
+</body>
+</html>

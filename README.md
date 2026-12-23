@@ -12,6 +12,10 @@ llm-fit --chip "Apple M4 Max" --memory 128
 
 Works on macOS, Windows and Linux. One Python file, no dependencies, MIT licence.
 
+**Don't want to install anything?** The same check is also a web page: pick your computer and its memory, and see what runs. Download [index.html](index.html) and open it in your browser.
+
+**Need more than this?** [llmfit](https://github.com/AlexsJones/llmfit) covers hundreds of models and has real benchmarks. This one is small on purpose.
+
 ## Example
 
 ```text
@@ -60,6 +64,8 @@ We checked the formula against our own two measurements on a 48 GB M5 Pro MacBoo
 ## The model list
 
 Fifteen popular open models in common GGUF builds, from a 3 GB small model up to 744B-parameter giants. Sizes are the published file sizes. Only the two models marked "measured" were timed by us; everything else is an estimate.
+
+After changing the list in `llm_fit.py`, run `python build_page.py` to update the web page.
 
 Want another model in the list? Open an issue or a pull request with its GGUF file size, total parameters and active parameters.
 
