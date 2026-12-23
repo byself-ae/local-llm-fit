@@ -70,6 +70,7 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 <section class="go" id="go">
 <h3>Want it set up for you?</h3>
 <p>byself is a free app for Mac and Windows. It picks an offline AI that suits your computer and runs it for you.</p>
+<p id="pcNote" hidden></p>
 <a class="btn" href="https://byself.ae">Get byself</a>
 </section>
 
@@ -282,6 +283,13 @@ function show() {
     : "On Windows, open Settings, then System, then About. Memory is called Installed RAM. For the graphics card, open Task Manager, then Performance, then GPU, and look for Dedicated GPU memory.";
   const { rows, pick } = work(k, $("chip").value, +$("mem").value, +$("card").value);
   const out = $("out");
+  // The results above are about the computer. byself on Windows runs on the
+  // processor today, so say so beside the button.
+  $("pcNote").hidden = mac;
+  $("pcNote").textContent = mac ? ""
+    : rows.some(m => m.onCard)
+      ? "On Windows, byself does not use the graphics card yet. It runs the AI on the processor, so it will be slower than \"on your graphics card\" above, and it may pick a smaller model. Using the card is planned for a later update. There is no Linux version."
+      : "On Windows, byself runs the AI on the processor. It does not use a graphics card yet; that is planned for a later update. There is no Linux version.";
   if (!pick) {
     out.replaceChildren(el("h2", "Not comfortably, no."),
       el("p", "The smallest model on this list needs a computer with 8 GB of memory. 16 GB is a comfortable start."));

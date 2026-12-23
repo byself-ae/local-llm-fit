@@ -73,6 +73,8 @@ Want another model in the list? Open an issue or a pull request with its GGUF fi
 
 This is a slimmed-down version of the Device Doctor in [byself](https://byself.ae), a desktop and phone app that runs up to three free offline AIs on your own computer and puts 16 online AIs side by side with one login. byself uses these same rules to recommend an offline AI that suits your machine, and to work out how many people an office computer can answer at once.
 
+One difference to know: on Windows, byself runs the offline AI on the processor for now. It does not use the graphics card yet, so a model this tool marks "fits entirely on your graphics card" will run slower in byself than with a tool that uses the card. Using the card is planned for a later update. byself has no Linux version.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE). The models themselves have their own licences; check each one before you use it at work.
