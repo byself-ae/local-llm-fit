@@ -23,15 +23,18 @@ $ llm-fit --chip "Apple M5 Pro" --memory 48
 Computer     what-if, Apple M5 Pro
 Memory       48 GB  (shared with the graphics chip)
 Bandwidth    about 273 GB/s
-For AI       36 GB (the rest stays free for the system and your apps)
+For AI       36 GB safe (the rest stays free for the system and your apps)
+             44 GB at the limit (every other app closed, nothing to spare)
 Context      each model's usual size, shown on its line (change it with --context)
 
 fits     Qwen 4 35B-A3B 4-bit (Q4_K_M)                  29.5 GB at  32k   ~51 tok/s, fast
          measured: 42-44 tokens/s on an M5 Pro MacBook Pro, 48 GB
+         largest context that fits: 128k or more
 fits     Qwen3.8 27B 8-bit (Q8_0)                       32.9 GB at  32k   ~6 tok/s, slow but usable
+         largest context that fits: 74k safe, 128k or more at the limit
 fits     Qwen3.8 27B 5-bit (Q5_K_M)                     23.8 GB at  32k   ~8 tok/s, slow but usable
          measured: 9-10 tokens/s on an M5 Pro MacBook Pro, 48 GB
-fits     GLM-4.7 Flash 4-bit (Q4_K_M)                   21.1 GB at  32k   ~89 tok/s, fast
+         largest context that fits: 128k or more
 ...
 Our pick: Qwen 4 35B-A3B 4-bit (Q4_K_M) (the biggest that fits at a usable speed)
 ```
@@ -44,6 +47,7 @@ llm-fit                     # this computer
 llm-fit --all               # also show what doesn't fit
 llm-fit --memory 64         # this computer, with 64 GB
 llm-fit --context 64k       # room for a 64k-token conversation with every model
+llm-fit --memory 64 --card 24   # a PC with a 24 GB graphics card
 llm-fit --chip "Apple M3 Ultra" --memory 256
 llm-fit --bandwidth 90      # add speed estimates on a PC (see below)
 llm-fit --json
@@ -57,7 +61,7 @@ Or run `python llm_fit.py` from a clone.
 
 **Context.** A bigger context needs more memory, so a model that fits at 32k can stop fitting at 128k, or stop fitting on your graphics card and fall back to the much slower processor. Use `--context` (or the Context box on the web page) to see the figures for the context you plan to run. The conversation part is an estimate, not a measurement: it grows in step with the context, and the real figure depends on the model's design and on your engine's settings. Not every model supports a very large context; check the model's own page. `--json` gives the two parts separately (`weights_gb`, `conversation_gb`).
 
-**The reserve.** The tool keeps a reserve for your system and other apps: a quarter of your memory and at least 8 GB (half, below 16 GB). On a 48 GB Mac that leaves 36 GB for AI. Being careful here is deliberate: a model that technically loads but makes your computer swap is no good to anyone.
+**Two figures: safe, and at the limit.** *Safe* keeps a reserve for your system and other apps: a quarter of your memory and at least 8 GB (half, below 16 GB). On a 48 GB Mac that leaves 36 GB for AI. *At the limit* keeps only 4 GB for the system (3 GB on 8 GB or less), so 44 GB on that Mac: it works with every other app closed, and the computer has nothing to spare. On a graphics card, safe is nine tenths of the card and the limit is the card less half a gigabyte. A model marked `at limit` fits only that way. Each line also gives the largest context that fits, for both figures, up to "128k or more" (past that, what the model itself supports matters more than memory). On a Mac, going far past the safe figure can also need the system's graphics memory limit raised (`iogpu.wired_limit_mb`). The pick is always a safe one. Being careful there is deliberate: a model that technically loads but makes your computer swap is no good to anyone.
 
 **How fast.** Writing each word means reading the model's active weights from memory once, so speed mostly comes down to memory bandwidth divided by the size of those weights. "Mixture" models (like Qwen 4 35B-A3B or gpt-oss) use only a small part of their weights per word, which is why they are so much faster than dense models of the same size.
 

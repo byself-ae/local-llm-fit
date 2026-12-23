@@ -98,6 +98,47 @@ class FitTests(unittest.TestCase):
         self.assertIn("GB at  32k", out)
         self.assertIn("GB at   8k", out)
 
+    def test_safe_and_limit(self):
+        self.assertEqual(llm_fit.limit_gb(48), 44)
+        self.assertEqual(llm_fit.limit_gb(16), 12)
+        self.assertEqual(llm_fit.limit_gb(8), 5)
+        self.assertEqual(llm_fit.limit_gb(0), 0)
+        for gb in (2, 4, 6, 8, 16, 24, 32, 64, 128, 512):
+            self.assertGreaterEqual(llm_fit.limit_gb(gb), llm_fit.budget_gb(gb))
+        r = json.loads(run("--chip", "Apple M5 Pro", "--memory", "48", "--json"))
+        self.assertEqual((r["budget_gb"], r["limit_gb"]), (36, 44))
+        for x in r["models"]:
+            if x["fits"]:
+                self.assertTrue(x["fits_at_limit"])
+            self.assertGreaterEqual(x["max_context_limit"], x["max_context_safe"])
+            # A model fits exactly when its context fits.
+            self.assertEqual(x["fits"], x["max_context_safe"] >= x["context"])
+            self.assertEqual(x["fits_at_limit"], x["max_context_limit"] >= x["context"])
+        by = {(x["model"], x["quant"]): x for x in r["models"]}
+        q8 = by[("Qwen3.8 27B", "8-bit (Q8_0)")]
+        self.assertLess(q8["max_context_safe"], 131072)
+        self.assertEqual(q8["max_context_limit"], 131072)
+
+    def test_at_limit_rows_are_marked(self):
+        out = run("--chip", "Apple M4", "--memory", "24")
+        self.assertIn("at limit ", out)
+        self.assertIn("16 GB safe", out)
+        self.assertIn("20 GB at the limit", out)
+
+    def test_what_if_card(self):
+        r = json.loads(run("--chip", "Intel Core i9", "--memory", "32",
+                           "--card", "24", "--json"))
+        by = {(x["model"], x["quant"]): x for x in r["models"]}
+        glm = by[("GLM-4.7 Flash", "4-bit (Q4_K_M)")]
+        self.assertTrue(glm["fits_graphics_card"])
+        self.assertLess(glm["card_max_context_safe"], glm["card_max_context_limit"])
+        big = json.loads(run("--chip", "Intel Core i9", "--memory", "32",
+                             "--card", "24", "--context", "64k", "--json"))
+        glm = {(x["model"], x["quant"]): x for x in big["models"]}[
+            ("GLM-4.7 Flash", "4-bit (Q4_K_M)")]
+        self.assertFalse(glm["fits_graphics_card"])
+        self.assertTrue(glm["fits_graphics_card_at_limit"])
+
     def test_models_sorted_biggest_first(self):
         sizes = [m.file_gb for m in llm_fit.MODELS]
         self.assertEqual(sizes, sorted(sizes, reverse=True))

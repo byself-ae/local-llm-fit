@@ -81,7 +81,8 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 
 <footer>
 <p>The memory a model needs is the model itself plus room for one conversation, at the context shown. The context is how much of the conversation the model keeps in view, counted in tokens (8k is 8,192). The conversation part is an estimate, and it grows with the context: a model that fits at 32k may not fit at 128k. Not every model supports a very large context, so check the model before you rely on one.</p>
-<p>These are estimates. A token is a bit less than a word. Speeds can be about 30% off either way, and more on a PC, where the page assumes ordinary memory (50 GB/s). A quarter of your memory, and at least 8 GB, is kept free for your other apps (half, below 16 GB).</p>
+<p>These are estimates. A token is a bit less than a word. Speeds can be about 30% off either way, and more on a PC, where the page assumes ordinary memory (50 GB/s). </p>
+<p>Every result comes with two figures. <b>Safe</b> keeps a quarter of your memory, and at least 8 GB, free for your other apps (half, below 16 GB), and a tenth of a graphics card. <b>At the limit</b> keeps only 4 GB for the system (3 GB on 8 GB or less) and half a gigabyte of the card: close every other app, and expect the computer to slow down if anything else needs memory. On a Mac, going far past the safe figure can also need the system's graphics memory limit raised. Largest contexts stop at "128k or more", because past that what the model itself supports matters more than memory.</p>
 <p>Prefer the command line, or want to see how it works? <a href="https://github.com/byself-ae/local-llm-fit">The code is here</a>. For hundreds of models and real benchmarks, use <a href="https://github.com/AlexsJones/llmfit">llmfit</a>.</p>
 <p>Made by the team at byself.</p>
 </footer>
@@ -90,6 +91,7 @@ footer{margin-top:40px;font-size:15px;color:var(--soft)}
 <script type="application/json" id="data">
 {
  "efficiency": 0.6,
+ "context_cap": 131072,
  "chips": {
   "m1": 68,
   "m1 pro": 200,
@@ -285,6 +287,17 @@ function memoryChoices() {
 
 // Same rules as llm_fit.py
 const budget = gb => Math.max(0, gb - (gb < 16 ? gb / 2 : Math.max(8, gb / 4)));
+// "At the limit": every other app closed, 4 GB left for the system (3 GB on 8 GB or less).
+const limit = gb => Math.max(budget(gb), gb - (gb <= 8 ? 3 : 4));
+const cardSafe = c => c * 0.9, cardLimit = c => Math.max(0, c - 0.5);
+// Largest context that fits in `room` next to the model, in steps of 1,024,
+// reported up to the cap ("128k or more").
+const maxCtx = (m, room) => room - m.weights <= 0 ? 0
+  : Math.min(D.context_cap, Math.floor((room - m.weights) / m.seat * m.context / 1024) * 1024);
+const ctxRange = (a, b) => {
+  const w = t => t >= D.context_cap ? "128k or more" : t >= 1024 ? ctxWord(t) : "none";
+  return a === b ? w(a) : w(a) + " safe, " + w(b) + " at the limit";
+};
 
 // Memory a model needs: its weights plus one conversation. The conversation
 // part grows in step with the context (ctx 0 = the model's usual context).
@@ -295,21 +308,35 @@ function work(k, chip, mem, card, ctx) {
   const bw = k === "mac" ? D.chips[chip] : PC_BANDWIDTH;
   const rows = D.models.map(m => {
     const need = needGb(m, ctx);
+    const hasCard = k === "pc" && card > 0;
     return {
       ...m, need, ctx: ctx || m.context,
-      onCard: k === "pc" && card > 0 && need <= card * 0.9,
+      onCard: hasCard && need <= cardSafe(card),
+      onCardLimit: hasCard && need <= cardLimit(card),
       fits: need <= budget(mem),
+      fitsLimit: need <= limit(mem),
+      ctxRange: hasCard && m.weights < cardLimit(card)
+        ? "Largest context on the card: " + ctxRange(maxCtx(m, cardSafe(card)), maxCtx(m, cardLimit(card)))
+        : "Largest context that fits: " + ctxRange(maxCtx(m, budget(mem)), maxCtx(m, limit(mem))),
       tps: Math.round(bw / Math.max(m.active, 0.1) * D.efficiency)
     };
-  }).filter(m => m.fits || m.onCard);
-  const pick = rows.find(m => m.onCard) || rows.find(m => m.tps >= 8) || rows[0];
+  }).filter(m => m.fitsLimit || m.onCardLimit);
+  // Safe choices first; only when there is none, one that works at the limit.
+  const pick = rows.find(m => m.onCard) || rows.find(m => m.fits && m.tps >= 8)
+    || rows.find(m => m.fits) || rows.find(m => m.onCardLimit) || rows[0];
   return { rows, pick };
 }
 
+const safe = m => m.fits || m.onCard;
+const onTheCard = m => m.onCard || (m.onCardLimit && !m.fits);
 const speed = m => m.onCard ? "Fast, on your graphics card"
+  : onTheCard(m) ? "On your graphics card, at the limit"
   : m.tps >= 25 ? "Fast" : m.tps >= 10 ? "Comfortable"
   : m.tps >= 5 ? "Slow but usable" : "Very slow";
-const rate = m => m.onCard ? "" : "about " + Math.max(1, m.tps) + " tokens/s";
+const atLimit = m => onTheCard(m)
+  ? "At the limit: only if nothing else is using the graphics card"
+  : "At the limit: only with every other app closed";
+const rate = m => onTheCard(m) ? "" : "about " + Math.max(1, m.tps) + " tokens/s";
 const memory = m => "needs about " + m.need.toFixed(1) + " GB of memory (" + ctxWord(m.ctx) + " context)";
 
 function el(tag, text, cls) {
@@ -344,21 +371,29 @@ function show() {
     return;
   }
   $("go").hidden = false;
-  const slow = !pick.onCard && pick.tps < 5;
+  const slow = !onTheCard(pick) && pick.tps < 5;
+  const mem = +$("mem").value, card = +$("card").value;
   out.replaceChildren(
-    el("h2", slow ? "Yes, but slowly." : "Yes, it can."),
+    el("h2", !safe(pick) ? "Only at the limit." : slow ? "Yes, but slowly." : "Yes, it can."),
     el("p", "Start with this one:", "soft"),
     el("p", pick.name + ", " + pick.quant, "pick"),
     el("p", [speed(pick), rate(pick), pick.file + " GB to download"].filter(Boolean).join(" · ")),
     el("p", memory(pick)[0].toUpperCase() + memory(pick).slice(1) + ".", "soft"));
+  if (!safe(pick)) out.append(el("p", atLimit(pick) + ".", "soft"));
+  out.append(el("p", pick.ctxRange + ".", "soft"));
   if (pick.note) out.append(el("p", pick.note, "soft"));
+  out.append(el("p", "Memory for AI on this computer: " + budget(mem).toFixed(0) + " GB safe, "
+    + limit(mem).toFixed(0) + " GB at the limit."
+    + (!mac && card ? " On the graphics card: " + cardSafe(card).toFixed(1) + " GB safe, "
+      + cardLimit(card).toFixed(1) + " GB at the limit." : ""), "soft"));
   const rest = rows.filter(m => m !== pick);
   if (rest.length) {
     const ul = el("ul");
     for (const m of rest) {
       const li = el("li"), a = el("div"), s = el("div", "", "s");
       a.append(el("b", m.name), el("small", m.quant + " · " + m.file + " GB to download"),
-        el("small", memory(m)));
+        el("small", memory(m)), el("small", m.ctxRange));
+      if (!safe(m)) a.append(el("small", atLimit(m)));
       if (m.note) a.append(el("small", m.note));
       s.append(el("span", speed(m)));
       if (rate(m)) s.append(el("small", rate(m)));

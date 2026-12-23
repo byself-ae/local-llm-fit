@@ -20,7 +20,7 @@ import sys
 from dataclasses import asdict, dataclass, field
 from typing import List, Optional
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 
 # ----------------------------------------------------------------- models
@@ -102,6 +102,26 @@ def budget_gb(memory_gb: float) -> float:
     return max(0.0, memory_gb - reserve)
 
 
+def limit_gb(memory_gb: float) -> float:
+    """The most a local model could take with every other app closed: all the
+    memory but 4 GB for the system (3 GB on 8 GB or less). A rule of thumb,
+    not a promise: at this point the computer has nothing to spare."""
+    if memory_gb <= 0:
+        return 0.0
+    return max(budget_gb(memory_gb),
+               memory_gb - (3.0 if memory_gb <= 8 else 4.0))
+
+
+# On a graphics card: "safe" leaves a tenth of the card free; "the limit"
+# leaves half a gigabyte, which only works if nothing else uses the card.
+def card_safe_gb(card_gb: float) -> float:
+    return card_gb * 0.9
+
+
+def card_limit_gb(card_gb: float) -> float:
+    return max(0.0, card_gb - 0.5)
+
+
 def weights_gb(m: Model) -> float:
     """The model itself in memory, with a little room around it."""
     return m.resident_gb * 1.05
@@ -123,8 +143,34 @@ def load_gb(m: Model, context: Optional[int] = None) -> float:
     return weights_gb(m) + seat_gb(m, context)
 
 
+# Largest contexts are not reported above this: beyond it, what the model
+# itself supports matters more than memory, and this tool does not know it.
+CONTEXT_CAP = 131072
+
+
+def max_context(m: Model, room_gb: float) -> int:
+    """The largest context (tokens, in steps of 1,024) that fits in room_gb
+    next to the model. 0 = the model itself does not fit. CONTEXT_CAP = that
+    much or more."""
+    spare = room_gb - weights_gb(m)
+    if spare <= 0:
+        return 0
+    tokens = spare / seat_gb(m) * m.context
+    return int(min(CONTEXT_CAP, tokens // 1024 * 1024))
+
+
 def context_word(tokens: int) -> str:
     return f"{tokens // 1024}k" if tokens % 1024 == 0 else f"{tokens:,}"
+
+
+def context_range(safe: int, limit: int) -> str:
+    def w(t: int) -> str:
+        if t >= CONTEXT_CAP:
+            return "128k or more"
+        return context_word(t) if t >= 1024 else "none"
+    if safe == limit:
+        return w(safe)
+    return f"{w(safe)} safe, {w(limit)} at the limit"
 
 
 def tokens_per_second(m: Model, bandwidth_gbs: float) -> float:
@@ -219,12 +265,14 @@ def report(mc: Machine, context: Optional[int] = None) -> dict:
     """context: tokens of conversation to make room for, the same for every
     model. None = each model's usual context."""
     budget = budget_gb(mc.memory_gb)
+    limit = limit_gb(mc.memory_gb)
+    card = 0.0 if mc.unified else mc.gpu_memory_gb
     rows = []
     for m in MODELS:
         need = load_gb(m, context)
         fits = need <= budget
-        on_gpu = (not mc.unified and mc.gpu_memory_gb > 0
-                  and need <= mc.gpu_memory_gb * 0.9)
+        on_gpu = card > 0 and need <= card_safe_gb(card)
+        on_gpu_limit = card > 0 and need <= card_limit_gb(card)
         tps = tokens_per_second(m, mc.bandwidth_gbs) if (mc.unified or
                                                          mc.bandwidth_gbs) else 0
         rows.append({
@@ -234,7 +282,13 @@ def report(mc: Machine, context: Optional[int] = None) -> dict:
             "conversation_gb": round(seat_gb(m, context), 1),
             "context": context or m.context,
             "fits": fits,
+            "fits_at_limit": need <= limit,
+            "max_context_safe": max_context(m, budget),
+            "max_context_limit": max_context(m, limit),
             "fits_graphics_card": on_gpu,
+            "fits_graphics_card_at_limit": on_gpu_limit,
+            "card_max_context_safe": max_context(m, card_safe_gb(card)) if card else None,
+            "card_max_context_limit": max_context(m, card_limit_gb(card)) if card else None,
             "est_tokens_per_second": round(tps) if tps else None,
             "measured": m.measured, "note": m.note,
         })
@@ -243,6 +297,8 @@ def report(mc: Machine, context: Optional[int] = None) -> dict:
         r["est_tokens_per_second"] is None or r["est_tokens_per_second"] >= 8)),
         None) or next((r for r in rows if r["fits"]), None)
     return {"machine": asdict(mc), "budget_gb": round(budget, 1),
+            "limit_gb": round(limit, 1),
+            "context_cap": CONTEXT_CAP,
             "context": context or "each model's usual context",
             "best": best, "models": rows}
 
@@ -271,20 +327,25 @@ def print_report(r: dict, show_all: bool) -> None:
         if mc["gpu_memory_gb"]:
             g += f"  ({mc['gpu_memory_gb']:.0f} GB on the card)"
         print(f"Graphics     {g}")
-    print(f"For AI       {r['budget_gb']:.0f} GB "
+    print(f"For AI       {r['budget_gb']:.0f} GB safe "
           "(the rest stays free for the system and your apps)")
+    print(f"             {r['limit_gb']:.0f} GB at the limit "
+          "(every other app closed, nothing to spare)")
     if isinstance(r["context"], int):
         print(f"Context      {r['context']:,} tokens for every model\n")
     else:
         print("Context      each model's usual size, shown on its line "
               "(change it with --context)\n")
 
-    rows = r["models"] if show_all else [x for x in r["models"] if x["fits"]]
+    rows = r["models"] if show_all else [
+        x for x in r["models"] if x["fits_at_limit"]
+        or x["fits_graphics_card_at_limit"]]
     if not rows:
         print("No model in the list fits. 8 GB of memory runs the smallest "
               "one; 16 GB is a comfortable start.")
     for x in rows:
-        mark = "fits     " if x["fits"] else "too big  "
+        mark = ("fits     " if x["fits"] else
+                "at limit " if x["fits_at_limit"] else "too big  ")
         tps = x["est_tokens_per_second"]
         speed = f"~{tps} tok/s, {speed_word(tps)}" if tps else ""
         print(f"{mark}{x['model'] + ' ' + x['quant']:<44} "
@@ -292,8 +353,17 @@ def print_report(r: dict, show_all: bool) -> None:
               f"{speed}".rstrip())
         if x["measured"]:
             print(f"{'':9}measured: {x['measured']}")
+        if x["max_context_limit"]:
+            print(f"{'':9}largest context that fits: " + context_range(
+                x["max_context_safe"], x["max_context_limit"]))
         if x["fits_graphics_card"]:
             print(f"{'':9}fits entirely on your graphics card (fastest)")
+        elif x["fits_graphics_card_at_limit"]:
+            print(f"{'':9}fits on your graphics card only at the limit "
+                  "(nothing else using the card)")
+        if x["card_max_context_limit"]:
+            print(f"{'':9}largest context on the card: " + context_range(
+                x["card_max_context_safe"], x["card_max_context_limit"]))
         if x["note"]:
             print(f"{'':9}{x['note']}")
     if r["best"]:
@@ -306,6 +376,13 @@ def print_report(r: dict, show_all: bool) -> None:
           "grows with the context: a model that fits\nat 32k may not fit at "
           "128k. Try --context 131072. Check that the model supports\nthe "
           "context you choose.")
+    print("\nSafe keeps a quarter of your memory (at least 8 GB) free. At the "
+          "limit keeps only\n4 GB for the system (3 GB on 8 GB or less): close "
+          "every other app, and expect\nthe computer to slow down if anything "
+          "else needs memory. On a Mac, going far\npast the safe figure can "
+          "also need the system's graphics memory limit raised\n"
+          "(iogpu.wired_limit_mb). Largest contexts stop at 128k: past that, "
+          "what the\nmodel itself supports matters more than memory.\n")
     print("Speeds are estimates (about +/- 30%) unless marked measured.")
 
 
@@ -332,6 +409,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p.add_argument("--chip", metavar="NAME",
                    help='pretend chip, e.g. "Apple M4 Max" (sets bandwidth '
                         "and shared memory)")
+    p.add_argument("--card", type=float, metavar="GB",
+                   help="pretend the computer has a graphics card with this "
+                        "much memory, e.g. 24")
     p.add_argument("--context", type=_context_arg, metavar="TOKENS",
                    help="room for this much conversation with every model, "
                         "e.g. 65536 or 64k (default: each model's usual "
@@ -355,6 +435,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         mc.notes = [n for n in mc.notes if "bandwidth" not in n]
     if a.memory:
         mc.memory_gb = a.memory
+    if a.card and not mc.unified:
+        mc.gpus = [f"what-if card, {a.card:g} GB"]
+        mc.gpu_memory_gb = a.card
     if a.bandwidth:
         mc.bandwidth_gbs = a.bandwidth
         mc.notes = [n for n in mc.notes if "bandwidth" not in n]

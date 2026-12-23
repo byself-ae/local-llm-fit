@@ -17,6 +17,7 @@ BLOCK = re.compile(r'(<script type="application/json" id="data">)(.*?)(</script>
 def data() -> dict:
     return {
         "efficiency": f.EFFICIENCY,
+        "context_cap": f.CONTEXT_CAP,
         "chips": f.APPLE_BANDWIDTH,
         "models": [{
             "name": m.name, "quant": m.quant, "file": m.file_gb,
